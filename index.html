@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CLT-AR Microscopic Dynamics & Effective Collision Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #020617; color: white; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        
+        /* Core Canvas Container */
+        #canvas-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+        }
+        canvas { display: block; }
+
+        /* Glassmorphism Styles */
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Side Controller (Spatial Proximity Principle) */
+        .side-slider-container {
+            position: absolute;
+            right: 40px;
+            top: 50%;
+            transform: translateY(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            pointer-events: auto;
+            z-index: 50;
+        }
+
+        .vertical-slider {
+            -webkit-appearance: none;
+            width: 8px;
+            height: 250px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            appearance: slider-vertical;
+        }
+
+        .vertical-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: #f97316;
+            cursor: pointer;
+            border: 3px solid white;
+            box-shadow: 0 0 15px rgba(249, 115, 22, 0.6);
+        }
+
+        /* Navigation Layouts */
+        .top-nav {
+            position: absolute;
+            top: 0; left: 0; width: 100%;
+            padding: 30px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        .bottom-nav {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            z-index: 100;
+        }
+
+        .fade-in { animation: fadeIn 0.6s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="overflow-hidden">
+
+    <div id="app">
+        <!-- Stage 1: Briefing (Pre-training) -->
+        <div id="briefing-stage" class="fixed inset-0 z-[200] flex items-center justify-center bg-black/95 p-6 text-white">
+            <div class="max-w-md glass rounded-[2.5rem] p-10 text-center fade-in">
+                <span class="text-6xl mb-6 inline-block">⚗️</span>
+                <h1 class="text-2xl font-bold text-orange-400 mb-4 tracking-tight uppercase tracking-widest">Microscopic Collision Lab</h1>
+                <p class="text-slate-400 text-sm leading-relaxed mb-8 px-2">
+                    Observe how temperature influences chemical reaction rates through AR-based simulation.<br><br>
+                    <b>Left Side:</b> 273K Constant Baseline<br>
+                    <b>Right Side:</b> Experimental Variable Zone
+                </p>
+                <button onclick="startExperiment()" class="w-full bg-orange-600 hover:bg-orange-700 py-4 rounded-2xl font-bold transition-all shadow-lg active:scale-95">
+                    Launch Interactive Session
+                </button>
+            </div>
+        </div>
+
+        <!-- Stage 2: Main Interaction Zone -->
+        <div id="task-stage" class="hidden">
+            <div id="canvas-container">
+                <canvas id="moleculeCanvas"></canvas>
+                
+                <!-- HUD: Signaling -->
+                <div class="top-nav">
+                    <div class="flex items-center gap-4">
+                        <div class="glass px-4 py-2 rounded-xl">
+                            <span class="text-[9px] text-blue-400 font-black block mb-1">CONTROL GROUP</span>
+                            <div class="text-sm font-bold tracking-tight">Baseline: 273K</div>
+                        </div>
+                        <div class="glass px-4 py-2 rounded-xl border-orange-500/20">
+                            <span class="text-[9px] text-orange-400 font-black block mb-1">EFFECTIVE COLLISIONS</span>
+                            <div id="reaction-count" class="text-sm font-black text-orange-400">0</div>
+                        </div>
+                    </div>
+                    
+                    <div class="pointer-events-auto flex gap-3">
+                        <button onclick="resetExperiment()" class="glass hover:bg-white/10 px-4 py-2 rounded-xl text-xs font-bold transition-all border-white/5">RESET</button>
+                        <button onclick="endTask()" class="bg-red-500 hover:bg-red-600 px-6 py-2 rounded-xl text-xs font-bold transition-all shadow-xl">FINISH EXPERIMENT</button>
+                    </div>
+                </div>
+
+                <!-- Vertical Controller (Spatial Proximity) -->
+                <div class="side-slider-container">
+                    <div class="text-center">
+                        <span id="temp-display" class="text-2xl font-black text-orange-500">300K</span>
+                        <div class="text-[9px] text-slate-500 font-bold uppercase mt-1 tracking-tighter leading-tight">Experimental<br>Temperature</div>
+                    </div>
+                    <input type="range" id="temp-slider" min="100" max="5000" value="300" step="10" 
+                           class="vertical-slider" orient="vertical">
+                    <div class="text-[10px] text-slate-600 font-bold uppercase">Energy Max</div>
+                </div>
+
+                <!-- Bottom: Narration (Modality Principle) -->
+                <div class="bottom-nav pointer-events-auto">
+                    <button onclick="playAudio()" class="glass hover:bg-white/10 px-10 py-4 rounded-full text-xs font-bold flex items-center gap-3 transition-all border-white/10 group">
+                        <span class="text-xl group-hover:scale-110 transition-transform">🔊</span>
+                        <span>Listen to Expert Analysis (English)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stage 3: Research Evaluation (AR-CLEQ) -->
+        <div id="survey-stage" class="fixed inset-0 z-[110] hidden bg-slate-950 p-8 overflow-y-auto">
+            <div class="max-w-xl mx-auto py-12 fade-in">
+                <div class="text-center mb-10">
+                    <h2 class="text-3xl font-black text-orange-400 mb-2 tracking-tight">Learning Evaluation (AR-CLEQ)</h2>
+                    <p class="text-slate-500 text-sm">Please rate your experience with this CLT-based AR tool.</p>
+                </div>
+
+                <form class="space-y-6">
+                    <div class="glass p-8 rounded-[2.5rem] shadow-xl">
+                        <p class="text-sm font-bold text-slate-200 mb-4 leading-relaxed italic">"Did the side-aligned controller help you focus entirely on the microscopic reaction without visual distractions?"</p>
+                        <div class="flex justify-between text-[10px] text-slate-500 mb-2 uppercase font-black"><span>Disagree</span><span>Neutral</span><span>Agree</span></div>
+                        <input type="range" min="1" max="7" value="4" class="w-full accent-orange-500 h-2 bg-slate-800 rounded-lg appearance-none">
+                    </div>
+                    <div class="glass p-8 rounded-[2.5rem] shadow-xl">
+                        <p class="text-sm font-bold text-slate-200 mb-4 leading-relaxed italic">"Did the audio narration clarify the concept of 'Effective Collision' effectively?"</p>
+                        <input type="range" min="1" max="7" value="4" class="w-full accent-orange-500 h-2 bg-slate-800 rounded-lg appearance-none">
+                    </div>
+                    <button type="button" onclick="submitSurvey()" class="w-full bg-orange-600 py-4 rounded-2xl font-black shadow-2xl active:scale-95 transition-all uppercase tracking-widest text-sm">Submit Research Data</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Stage 4: Acknowledgement -->
+        <div id="thanks-stage" class="fixed inset-0 z-[120] hidden bg-black flex items-center justify-center p-6 text-center">
+            <div class="fade-in">
+                <div class="text-9xl mb-8">✨</div>
+                <h1 class="text-4xl font-black text-orange-400 mb-4 tracking-tighter">Experiment Completed</h1>
+                <p class="text-slate-400 text-sm max-w-xs mx-auto mb-12 leading-relaxed">
+                    Thank you for your participation. Your feedback contributes to the investigation of CLT-driven instructional designs.
+                </p>
+                <div class="h-[1px] w-24 bg-white/20 mx-auto mb-10"></div>
+                <button onclick="location.reload()" class="text-orange-500 font-bold text-sm tracking-widest hover:underline uppercase">Restart Laboratory</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('moleculeCanvas');
+        const ctx = canvas.getContext('2d');
+        let currentTemp = 300;
+        let molecules = [];
+        let compounds = [];
+        let sparks = [];
+        let isAnimationActive = false;
+        let reactionCounter = 0;
+        const MOLECULE_COUNT = 30;
+
+        function initCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        class Molecule {
+            constructor(side, type) {
+                this.side = side; this.type = type;
+                this.radius = 11; this.active = true;
+                this.reset();
+            }
+            reset() {
+                const half = canvas.width / 2;
+                this.x = this.side === 'left' ? Math.random()*(half-150)+75 : Math.random()*(half-150)+half+75;
+                this.y = Math.random()*(canvas.height-250)+125;
+                const ang = Math.random()*Math.PI*2;
+                this.vx = Math.cos(ang); this.vy = Math.sin(ang);
+            }
+            update() {
+                if (!isAnimationActive || !this.active) return;
+                const speed = (this.side === 'left' ? 0.4 : (currentTemp / 300)) * 2.8;
+                this.x += this.vx * speed; this.y += this.vy * speed;
+                const left = this.side === 'left' ? 0 : canvas.width/2;
+                const right = this.side === 'left' ? canvas.width/2 : canvas.width;
+                if (this.x-this.radius<left || this.x+this.radius>right) this.vx *= -1;
+                if (this.y-this.radius<0 || this.y+this.radius>canvas.height) this.vy *= -1;
+            }
+            draw() {
+                if (!this.active) return;
+                const color = this.type === 'A' ? '#60a5fa' : '#fb7185';
+                const grad = ctx.createRadialGradient(this.x-3, this.y-3, 3, this.x, this.y, this.radius);
+                grad.addColorStop(0, '#fff'); grad.addColorStop(1, color);
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fillStyle = grad; 
+                ctx.shadowBlur = 10; ctx.shadowColor = color;
+                ctx.fill(); ctx.shadowBlur = 0;
+            }
+        }
+
+        class Compound {
+            constructor(x, y, vx, vy, side) {
+                this.x = x; this.y = y; this.vx = vx; this.vy = vy; this.side = side;
+                this.angle = 0; this.radius = 20;
+            }
+            update() {
+                if (!isAnimationActive) return;
+                const speed = (this.side === 'left' ? 0.35 : (currentTemp / 300)) * 1.6;
+                this.x += this.vx * speed; this.y += this.vy * speed; this.angle += 0.05;
+                const left = this.side === 'left' ? 0 : canvas.width/2;
+                const right = this.side === 'left' ? canvas.width/2 : canvas.width;
+                if (this.x-this.radius<left || this.x+this.radius>right) this.vx *= -1;
+                if (this.y-this.radius<0 || this.y+this.radius>canvas.height) this.vy *= -1;
+            }
+            draw() {
+                ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 4;
+                ctx.beginPath(); ctx.moveTo(-12,0); ctx.lineTo(12,0); ctx.stroke();
+                this.drawSphere(-12, 0, '#60a5fa'); this.drawSphere(12, 0, '#fb7185');
+                ctx.restore();
+            }
+            drawSphere(x, y, color) {
+                const grad = ctx.createRadialGradient(x-2, y-2, 2, x, y, 9);
+                grad.addColorStop(0, '#fff'); grad.addColorStop(1, color);
+                ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI*2); ctx.fillStyle = grad; ctx.fill();
+            }
+        }
+
+        function handleCollisions() {
+            for (let i=0; i<molecules.length; i++) {
+                for (let j=i+1; j<molecules.length; j++) {
+                    const m1 = molecules[i], m2 = molecules[j];
+                    if (!m1.active || !m2.active || m1.side !== m2.side || m1.type === m2.type) continue;
+                    const dx = m1.x-m2.x, dy = m1.y-m2.y, dist = Math.sqrt(dx*dx+dy*dy);
+                    if (dist < 22) {
+                        const chance = m1.side === 'left' ? 0.0005 : (currentTemp / 5500);
+                        if (Math.random() < chance) {
+                            m1.active = false; m2.active = false;
+                            compounds.push(new Compound((m1.x+m2.x)/2, (m1.y+m2.y)/2, m1.vx, m1.vy, m1.side));
+                            sparks.push({x:(m1.x+m2.x)/2, y:(m1.y+m2.y)/2, r:5, a:1});
+                            if (m1.side === 'right') {
+                                reactionCounter++;
+                                document.getElementById('reaction-count').innerText = reactionCounter;
+                            }
+                        } else { m1.vx*=-1; m2.vx*=-1; m1.vy*=-1; m2.vy*=-1; }
+                    }
+                }
+            }
+        }
+
+        function animate() {
+            if (!isAnimationActive) return;
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            
+            const heatAlpha = Math.min((currentTemp-300)/6000, 0.28);
+            if(heatAlpha > 0) {
+                ctx.fillStyle = `rgba(249, 115, 22, ${heatAlpha})`;
+                ctx.fillRect(canvas.width/2, 0, canvas.width/2, canvas.height);
+            }
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.moveTo(canvas.width/2,0); ctx.lineTo(canvas.width/2,canvas.height); ctx.stroke();
+
+            handleCollisions();
+            molecules.forEach(m => { m.update(); m.draw(); });
+            compounds.forEach(c => { c.update(); c.draw(); });
+            
+            sparks = sparks.filter(s => s.a > 0);
+            sparks.forEach(s => {
+                ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+                ctx.fillStyle = `rgba(251, 191, 36, ${s.a})`; ctx.fill();
+                s.r += 2.5; s.a -= 0.04;
+            });
+            requestAnimationFrame(animate);
+        }
+
+        function startExperiment() {
+            document.getElementById('briefing-stage').classList.add('hidden');
+            document.getElementById('task-stage').classList.remove('hidden');
+            isAnimationActive = true;
+            initCanvas(); resetExperiment(); animate();
+        }
+
+        function resetExperiment() {
+            molecules = []; compounds = []; reactionCounter = 0;
+            document.getElementById('reaction-count').innerText = "0";
+            for(let i=0; i<MOLECULE_COUNT; i++) {
+                molecules.push(new Molecule('left', i%2===0?'A':'B'));
+                molecules.push(new Molecule('right', i%2===0?'A':'B'));
+            }
+        }
+
+        document.getElementById('temp-slider').addEventListener('input', (e) => {
+            currentTemp = parseInt(e.target.value);
+            document.getElementById('temp-display').innerText = currentTemp + "K";
+        });
+
+        function playAudio() {
+            if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
+            
+            const txt = "Please observe the contrast between the two zones. In this experimental group, we applied the Spatial Proximity Principle by placing controls near the interaction area. As temperature increases, molecules gain kinetic energy. When this energy exceeds the Activation Energy barrier, effective collisions lead to the formation of new chemical compounds. This synchronization of auditory and visual cues is designed to optimize your cognitive load and facilitate deeper learning.";
+            
+            const utt = new SpeechSynthesisUtterance(txt);
+            utt.lang = 'en-US';
+            
+            // Voice selection logic
+            const voices = window.speechSynthesis.getVoices();
+            const naturalVoice = voices.find(v => v.lang.startsWith('en') && (v.name.includes('Natural') || v.name.includes('Premium') || v.name.includes('Google') || v.name.includes('Samantha')));
+            if (naturalVoice) utt.voice = naturalVoice;
+            
+            utt.pitch = 1.0;
+            utt.rate = 0.95; // Slightly slower for better clarity
+            window.speechSynthesis.speak(utt);
+        }
+
+        function endTask() {
+            if (confirm("Proceed to final evaluation?")) {
+                isAnimationActive = false; window.speechSynthesis.cancel();
+                document.getElementById('task-stage').classList.add('hidden');
+                document.getElementById('survey-stage').classList.remove('hidden');
+            }
+        }
+
+        function submitSurvey() {
+            document.getElementById('survey-stage').classList.add('hidden');
+            document.getElementById('thanks-stage').classList.remove('hidden');
+        }
+
+        window.addEventListener('resize', initCanvas);
+        window.speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+    </script>
+</body>
+</html>
